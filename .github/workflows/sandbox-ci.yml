@@ -1,0 +1,14 @@
+# FEP sandbox CI: synthetic tests only. No secrets referenced; read-only token.
+name: Sandbox CI
+on:
+  pull_request:
+    branches: ['sandbox/**']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: python3 -m unittest discover -s tests -v
