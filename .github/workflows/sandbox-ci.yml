@@ -2,7 +2,7 @@
 name: Sandbox CI
 on:
   pull_request:
-    branches: ['sandbox/**']
+    branches: [main]
 permissions:
   contents: read
 jobs:
