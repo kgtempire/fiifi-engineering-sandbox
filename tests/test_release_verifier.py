@@ -39,6 +39,25 @@ class Verifier(unittest.TestCase):
         m = self.manifest(); self.assertEqual(self.run_v(m), (0, 'ACCEPTED ' + m['release_id']))
         code, out = self.run_v(m); self.assertEqual(code, 1); self.assertIn('replay', out)
 
+    def test_artefact_read_once_and_verified_bytes_handed_on(self):
+        # Codex review PR #9 (P1): the path is opened exactly once; a file swapped in afterwards cannot be what gets deployed.
+        import builtins, unittest.mock
+        m = self.manifest(); p = os.path.join(self.d, 'm.json'); open(p, 'wb').write(json.dumps(m, sort_keys=True).encode())
+        subprocess.run(['ssh-keygen', '-q', '-Y', 'sign', '-f', os.path.join(self.d, 'director'), '-n', 'fiifi-release', p], check=True, capture_output=True)
+        sys.path.insert(0, os.path.dirname(V)); import verify
+        opened = []; real_open = builtins.open; real_taropen = verify.tarfile.open
+        def spy(f, *a, **k):
+            if f == self.art: opened.append(f)
+            return real_open(f, *a, **k)
+        def no_path_tar(*a, **k):
+            self.assertNotIn(self.art, a); self.assertIn('fileobj', k); return real_taropen(*a, **k)
+        out = os.path.join(self.d, 'verified.tar.gz')
+        args = type('A', (), dict(manifest=p, sig=p + '.sig', artefact=self.art, signers=os.path.join(self.d, 'allowed_signers'), state=self.state, out=out))
+        with unittest.mock.patch('builtins.open', spy), unittest.mock.patch.object(verify.tarfile, 'open', no_path_tar):
+            self.assertEqual(verify.verify(args), m['release_id'])
+        self.assertEqual(opened, [self.art])
+        self.assertEqual(hashlib.sha256(open(out, 'rb').read()).hexdigest(), m['artefact_sha256'])
+
     def test_unsigned_release_rejected(self):
         code, out = self.run_v(self.manifest(), key=None); self.assertEqual(code, 1); self.assertIn('REJECTED', out)
 
